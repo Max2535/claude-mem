@@ -196,8 +196,9 @@ function compareVersionKeysDesc(a: [number, number, number], b: [number, number,
  */
 function discoverCandidates(): string[] {
   const candidates: string[] = [];
+  const isWindows = _internals.platform() === 'win32';
 
-  if (_internals.platform() === 'win32') {
+  if (isWindows) {
     // claude.cmd first: spawning the .cmd wrapper avoids spawn issues with
     // spaces in the .exe path (long-standing Windows preference).
     for (const command of ['where claude.cmd', 'where claude']) {
@@ -223,13 +224,20 @@ function discoverCandidates(): string[] {
     } catch {
       // which -a found nothing — known install locations below still apply.
     }
-    for (const knownPath of [
-      join(_internals.homedir(), '.local', 'bin', 'claude'),
-      join(_internals.homedir(), '.claude', 'local', 'claude'),
-    ]) {
-      if (_internals.existsSync(knownPath)) {
-        candidates.push(knownPath);
-      }
+  }
+
+  // Checked on every platform: a worker daemon spawned from a shell without
+  // ~/.local/bin on PATH (Windows included) otherwise finds no CLI at all and
+  // stops generating observations while reporting healthy.
+  const knownPaths = isWindows
+    ? [join(_internals.homedir(), '.local', 'bin', 'claude.exe')]
+    : [
+        join(_internals.homedir(), '.local', 'bin', 'claude'),
+        join(_internals.homedir(), '.claude', 'local', 'claude'),
+      ];
+  for (const knownPath of knownPaths) {
+    if (_internals.existsSync(knownPath)) {
+      candidates.push(knownPath);
     }
   }
 
