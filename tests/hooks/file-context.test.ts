@@ -1,5 +1,5 @@
 
-import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, spyOn, mock } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll, spyOn, mock } from 'bun:test';
 import { mkdirSync, mkdtempSync, writeFileSync, utimesSync, rmSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { join } from 'path';
@@ -20,10 +20,7 @@ const realWorkerUtilsSnapshot = { ...realWorkerUtils };
 const realProjectNameSnapshot = { ...realProjectName };
 const realProjectFilterSnapshot = { ...realProjectFilter };
 
-// Registered at load (so the handler import below binds to the mocks) and
-// again in beforeAll: another test file's afterAll re-registers the real
-// worker-utils, and when that lands after this file has loaded, the handler
-// runs the real worker startup and every test here times out.
+// Must run before the handler is imported below.
 function installMocks(): void {
   mock.module('../../src/shared/SettingsDefaultsManager.js', () => ({
     SettingsDefaultsManager: {
@@ -72,7 +69,12 @@ function installMocks(): void {
 
 installMocks();
 
-import { fileContextHandler } from '../../src/cli/handlers/file-context.js';
+// A fresh copy of the handler, linked after the mocks above. A plain import
+// reuses the instance another test file already loaded against the real
+// worker-utils, and Bun 1.5 no longer rebinds that instance's imports when
+// mock.module runs afterwards.
+const { fileContextHandler } = await import(`../../src/cli/handlers/file-context.js?file-context-test=${Date.now()}`) as
+  typeof import('../../src/cli/handlers/file-context.js');
 import { logger } from '../../src/utils/logger.js';
 
 const PADDING = 'x'.repeat(2_000); 
@@ -99,8 +101,6 @@ function makeObservationsResponse(observations: Array<{ id: number; created_at_e
     { status: 200, headers: { 'Content-Type': 'application/json' } }
   );
 }
-
-beforeAll(installMocks);
 
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), 'file-context-test-'));
