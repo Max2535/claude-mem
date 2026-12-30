@@ -32,6 +32,17 @@ mock.module('../../src/shared/SettingsDefaultsManager.js', () => ({
 }));
 
 mock.module('../../src/shared/worker-utils.js', () => ({
+  ...realWorkerUtilsSnapshot,
+  // The handler calls this, not workerHttpRequest. Left real, it runs the
+  // actual worker liveness and spawn path, which passes only when a worker (or
+  // a cached "alive" from an earlier test file) happens to exist.
+  executeWithWorkerFallback: async (apiPath: string, method: string, body?: unknown) => {
+    const response = await globalThis.fetch(`http://127.0.0.1:37777${apiPath}`, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return response.json();
+  },
   ensureWorkerRunning: () => Promise.resolve(true),
   getWorkerPort: () => 37777,
   workerHttpRequest: (apiPath: string, options?: any) => {
