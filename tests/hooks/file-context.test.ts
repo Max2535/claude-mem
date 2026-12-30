@@ -1,5 +1,5 @@
 
-import { describe, it, expect, beforeEach, afterEach, afterAll, spyOn, mock } from 'bun:test';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, spyOn, mock } from 'bun:test';
 import { mkdirSync, mkdtempSync, writeFileSync, utimesSync, rmSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { join } from 'path';
@@ -20,49 +20,57 @@ const realWorkerUtilsSnapshot = { ...realWorkerUtils };
 const realProjectNameSnapshot = { ...realProjectName };
 const realProjectFilterSnapshot = { ...realProjectFilter };
 
-mock.module('../../src/shared/SettingsDefaultsManager.js', () => ({
-  SettingsDefaultsManager: {
-    get: (key: string) => {
-      if (key === 'CLAUDE_MEM_DATA_DIR') return join(homedir(), '.claude-mem');
-      return '';
+// Registered at load (so the handler import below binds to the mocks) and
+// again in beforeAll: another test file's afterAll re-registers the real
+// worker-utils, and when that lands after this file has loaded, the handler
+// runs the real worker startup and every test here times out.
+function installMocks(): void {
+  mock.module('../../src/shared/SettingsDefaultsManager.js', () => ({
+    SettingsDefaultsManager: {
+      get: (key: string) => {
+        if (key === 'CLAUDE_MEM_DATA_DIR') return join(homedir(), '.claude-mem');
+        return '';
+      },
+      getInt: () => 0,
+      loadFromFile: () => ({ CLAUDE_MEM_EXCLUDED_PROJECTS: [] }),
     },
-    getInt: () => 0,
-    loadFromFile: () => ({ CLAUDE_MEM_EXCLUDED_PROJECTS: [] }),
-  },
-}));
+  }));
 
-mock.module('../../src/shared/worker-utils.js', () => ({
-  ...realWorkerUtilsSnapshot,
-  // The handler calls this, not workerHttpRequest. Left real, it runs the
-  // actual worker liveness and spawn path, which passes only when a worker (or
-  // a cached "alive" from an earlier test file) happens to exist.
-  executeWithWorkerFallback: async (apiPath: string, method: string, body?: unknown) => {
-    const response = await globalThis.fetch(`http://127.0.0.1:37777${apiPath}`, {
-      method,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return response.json();
-  },
-  ensureWorkerRunning: () => Promise.resolve(true),
-  getWorkerPort: () => 37777,
-  workerHttpRequest: (apiPath: string, options?: any) => {
-    const url = `http://127.0.0.1:37777${apiPath}`;
-    return globalThis.fetch(url, {
-      method: options?.method ?? 'GET',
-      headers: options?.headers,
-      body: options?.body,
-    });
-  },
-}));
+  mock.module('../../src/shared/worker-utils.js', () => ({
+    ...realWorkerUtilsSnapshot,
+    // The handler calls this, not workerHttpRequest. Left real, it runs the
+    // actual worker liveness and spawn path, which passes only when a worker (or
+    // a cached "alive" from an earlier test file) happens to exist.
+    executeWithWorkerFallback: async (apiPath: string, method: string, body?: unknown) => {
+      const response = await globalThis.fetch(`http://127.0.0.1:37777${apiPath}`, {
+        method,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return response.json();
+    },
+    ensureWorkerRunning: () => Promise.resolve(true),
+    getWorkerPort: () => 37777,
+    workerHttpRequest: (apiPath: string, options?: any) => {
+      const url = `http://127.0.0.1:37777${apiPath}`;
+      return globalThis.fetch(url, {
+        method: options?.method ?? 'GET',
+        headers: options?.headers,
+        body: options?.body,
+      });
+    },
+  }));
 
-mock.module('../../src/utils/project-name.js', () => ({
-  getProjectName: () => 'test-project',
-  getProjectContext: () => ({ allProjects: ['test-project'] }),
-}));
+  mock.module('../../src/utils/project-name.js', () => ({
+    getProjectName: () => 'test-project',
+    getProjectContext: () => ({ allProjects: ['test-project'] }),
+  }));
 
-mock.module('../../src/utils/project-filter.js', () => ({
-  isProjectExcluded: () => false,
-}));
+  mock.module('../../src/utils/project-filter.js', () => ({
+    isProjectExcluded: () => false,
+  }));
+}
+
+installMocks();
 
 import { fileContextHandler } from '../../src/cli/handlers/file-context.js';
 import { logger } from '../../src/utils/logger.js';
@@ -91,6 +99,8 @@ function makeObservationsResponse(observations: Array<{ id: number; created_at_e
     { status: 200, headers: { 'Content-Type': 'application/json' } }
   );
 }
+
+beforeAll(installMocks);
 
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), 'file-context-test-'));
