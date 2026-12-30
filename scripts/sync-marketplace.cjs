@@ -58,7 +58,11 @@ function getGitignoreExcludes(basePath) {
   const gitignorePath = path.join(basePath, '.gitignore');
   if (!existsSync(gitignorePath)) return [];
 
-  const syncManagedFiles = new Set();
+  // plugin/.mcp.json is tracked and must ship: a directory-source marketplace
+  // is read in place by Claude Code, so excluding it leaves mcp-search
+  // unregistered. The root .gitignore entry only targets a developer's own
+  // project-level .mcp.json.
+  const syncManagedFiles = new Set(['.mcp.json']);
 
   const lines = readFileSync(gitignorePath, 'utf-8').split('\n');
   return lines

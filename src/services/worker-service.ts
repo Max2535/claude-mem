@@ -107,6 +107,7 @@ import { LogsRoutes } from './worker/http/routes/LogsRoutes.js';
 import { MemoryRoutes } from './worker/http/routes/MemoryRoutes.js';
 import { CorpusRoutes } from './worker/http/routes/CorpusRoutes.js';
 import { ChromaRoutes } from './worker/http/routes/ChromaRoutes.js';
+import { pushSnapshot, startSnapshotSchedule } from './sync/GitSnapshot.js';
 import { CloudSyncRoutes } from './worker/http/routes/CloudSyncRoutes.js';
 
 import { CorpusStore } from './worker/knowledge/CorpusStore.js';
@@ -584,6 +585,9 @@ export class WorkerService implements WorkerRef {
       // unconfigured install answers {configured: false} instead of 404.
       this.server.registerRoutes(new CloudSyncRoutes(this.dbManager));
       logger.info('WORKER', 'CloudSyncRoutes registered');
+
+      // Daily git snapshot; a no-op until ~/.claude-mem-snapshots is cloned.
+      startSnapshotSchedule(__filename);
 
       this.initializationCompleteFlag = true;
       this.resolveInitialization();
@@ -1333,6 +1337,17 @@ async function main() {
 
       const { hookCommand } = await import('../cli/hook-command.js');
       await hookCommand(platform, event);
+      break;
+    }
+
+    case 'snapshot-push': {
+      try {
+        console.log(pushSnapshot());
+        process.exit(0);
+      } catch (error) {
+        console.error(`Snapshot push failed: ${error instanceof Error ? error.message : String(error)}`);
+        process.exit(1);
+      }
       break;
     }
 

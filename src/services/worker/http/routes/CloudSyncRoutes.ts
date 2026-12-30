@@ -2,6 +2,7 @@
 import express, { Request, Response } from 'express';
 import { logger } from '../../../../utils/logger.js';
 import { BaseRouteHandler } from '../BaseRouteHandler.js';
+import { snapshotStatus } from '../../../sync/GitSnapshot.js';
 import type { DatabaseManager } from '../../DatabaseManager.js';
 
 /**
@@ -25,7 +26,8 @@ export class CloudSyncRoutes extends BaseRouteHandler {
     const cloudSync = this.dbManager.getCloudSync();
     if (!cloudSync) {
       logger.debug('CLOUD_SYNC', 'Status requested but cloud sync is not configured');
-      res.json({ configured: false });
+      // This fork's stand-in for the Pro hub: the daily git snapshot.
+      res.json({ configured: false, snapshot: snapshotStatus() });
       return;
     }
     // Always performs an authenticated, read-only SyncHub status GET. An

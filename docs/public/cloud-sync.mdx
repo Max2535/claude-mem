@@ -11,6 +11,13 @@ built into the worker: **there is no daemon — the worker syncs on write**. The
 same process that records every observation also uploads it, and pulls the
 other devices' writes back down.
 
+<Tip>
+**No cmem.ai account?** This fork can back the whole database up to a private
+git repository instead, once a day, from the worker. It is a one-way backup
+rather than a live sync. See
+[Full Snapshot to a Git Repository](/usage/export-import#full-snapshot-to-a-git-repository).
+</Tip>
+
 <Note>
 **Two lanes, one source of truth.** Everything durable travels over plain
 HTTP: pushes append to the hub's ordered log, pulls page through it with a

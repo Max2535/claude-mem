@@ -137,9 +137,10 @@ describe('Install Non-TTY Support', () => {
         syncMarketplaceSource.indexOf('function getGitignoreExcludes'),
         syncMarketplaceSource.indexOf('const branch = getCurrentBranch'),
       );
-      // Root .mcp.json was dropped in #2411, so it is no longer a
-      // sync-managed override — the override mechanism itself remains.
-      expect(gitignoreExcludeRegion).toContain('syncManagedFiles');
+      // The root .gitignore still lists `.mcp.json` unanchored, which also
+      // matches plugin/.mcp.json. Without the override the directory-source
+      // marketplace ships no MCP manifest and mcp-search never registers.
+      expect(gitignoreExcludeRegion).toContain("new Set(['.mcp.json'])");
       expect(gitignoreExcludeRegion).toContain('syncManagedFiles.has(line)');
     });
 

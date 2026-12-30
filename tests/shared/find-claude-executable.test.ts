@@ -6,6 +6,7 @@ import {
   _internals,
 } from '../../src/shared/find-claude-executable.js';
 import { logger } from '../../src/utils/logger.js';
+import { join } from 'path';
 
 /**
  * All probing goes through the _internals seam, so these tests swap its
@@ -134,9 +135,29 @@ describe('findClaudeExecutable candidate selection', () => {
   it('falls back to known install locations when PATH has no claude', () => {
     installFakes();
     whichOutput = null;
-    fakeClis.set('/home/tester/.local/bin/claude', { version: '2.1.176', supportsDontAsk: true });
+    const nativeInstall = join('/home/tester', '.local', 'bin', 'claude');
+    fakeClis.set(nativeInstall, { version: '2.1.176', supportsDontAsk: true });
 
-    expect(findClaudeExecutable('SDK')).toBe('/home/tester/.local/bin/claude');
+    expect(findClaudeExecutable('SDK')).toBe(nativeInstall);
+  });
+
+  it('falls back to the native installer on Windows when `where` finds nothing', () => {
+    // A worker daemon launched without ~/.local/bin on PATH: both `where`
+    // lookups fail, and before this fallback it reported "not found" forever.
+    installFakes({ platform: 'win32' });
+    const nativeInstall = join('/home/tester', '.local', 'bin', 'claude.exe');
+    fakeClis.set(nativeInstall, { version: '2.1.337', supportsDontAsk: true });
+
+    expect(findClaudeExecutable('SDK')).toBe(nativeInstall);
+  });
+
+  it('does not probe the Windows native installer twice when `where` also lists it', () => {
+    const nativeInstall = join('/home/tester', '.local', 'bin', 'claude.exe');
+    installFakes({ platform: 'win32', whereOutputs: { 'where claude': `${nativeInstall}\r\n` } });
+    fakeClis.set(nativeInstall, { version: '2.1.337', supportsDontAsk: true });
+
+    expect(findClaudeExecutable('SDK')).toBe(nativeInstall);
+    expect(probeCalls.filter((call) => call.args.includes('--permission-mode')).length).toBe(1);
   });
 
   it('dedupes PATH repeats and symlink aliases to a single probe', () => {
@@ -249,11 +270,12 @@ describe('findClaudeExecutable explicit CLAUDE_CODE_PATH', () => {
     // The reported failure: `~/.local/bin/claude` hits existsSync/posix_spawn
     // verbatim and fails ENOENT. Home is /home/tester in the fakes.
     installFakes({ settingsPath: '~/.local/bin/claude' });
-    fakeClis.set('/home/tester/.local/bin/claude', { version: '2.1.176', supportsDontAsk: true });
+    const expanded = join('/home/tester', '.local', 'bin', 'claude');
+    fakeClis.set(expanded, { version: '2.1.176', supportsDontAsk: true });
 
-    expect(findClaudeExecutable('SDK')).toBe('/home/tester/.local/bin/claude');
+    expect(findClaudeExecutable('SDK')).toBe(expanded);
     // Every spawn must see the expanded path, never the literal tilde.
-    expect(probeCalls.every((call) => call.path === '/home/tester/.local/bin/claude')).toBe(true);
+    expect(probeCalls.every((call) => call.path === expanded)).toBe(true);
   });
 });
 

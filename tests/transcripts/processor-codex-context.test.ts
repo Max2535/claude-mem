@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, mock } from 'bun
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { TranscriptSchema, WatchTarget } from '../../src/services/transcripts/types.js';
-import { TranscriptEventProcessor } from '../../src/services/transcripts/processor.js';
 import * as realSessionInit from '../../src/cli/handlers/session-init.js';
 import * as realWorkerUtils from '../../src/shared/worker-utils.js';
 import * as realAgentsMdUtils from '../../src/utils/agents-md-utils.js';
@@ -54,6 +53,13 @@ mock.module('../../src/utils/project-name.js', () => ({
     allProjects: ['repo-project'],
   }),
 }));
+
+// A fresh copy of the processor, linked after the mocks above. A plain import
+// reuses the instance another test file already loaded against the real
+// modules, and Bun 1.5 no longer rebinds that instance's imports when
+// mock.module runs afterwards.
+const { TranscriptEventProcessor } = await import(`../../src/services/transcripts/processor.js?processor-codex-context=${Date.now()}`) as
+  typeof import('../../src/services/transcripts/processor.js');
 
 const schema: TranscriptSchema = {
   name: 'codex',

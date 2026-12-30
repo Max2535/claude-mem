@@ -101,6 +101,16 @@ describe('describeServices', () => {
     expect(row.detail).toBe('sync hub status 401');
   });
 
+  it('reports the git snapshot when the hub is not configured', () => {
+    const ok = find(describeServices({ ...ALL_UNREAD, sync: read({ configured: false, snapshot: { lastPushAt: 1_800_000_000_000, lastError: null } }) }), 'sync');
+    expect(ok.state).toBe('ok');
+    expect(ok.value).toBe('Git snapshot');
+
+    const failing = find(describeServices({ ...ALL_UNREAD, sync: read({ configured: false, snapshot: { lastPushAt: null, lastError: 'git push: auth failed' } }) }), 'sync');
+    expect(failing.state).toBe('problem');
+    expect(failing.detail).toBe('git push: auth failed');
+  });
+
   it('calls an unconfigured sync off, not missing', () => {
     const row = find(describeServices({ ...ALL_UNREAD, sync: read({ configured: false }) }), 'sync');
     expect(row.state).toBe('off');

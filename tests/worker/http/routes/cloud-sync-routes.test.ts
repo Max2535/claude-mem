@@ -99,11 +99,19 @@ describe('CloudSyncRoutes — GET /api/sync/status', () => {
     };
     const handler = buildHandler(new CloudSyncRoutes(mockDbManager as any));
 
+    // No clone at this path, so the git snapshot reports as not set up either.
+    const previousDir = process.env.CLAUDE_MEM_SNAPSHOT_DIR;
+    process.env.CLAUDE_MEM_SNAPSHOT_DIR = '/nonexistent/claude-mem-snapshots';
     const { req, res, jsonSpy, statusSpy } = createMockReqRes();
-    await invoke(handler, req, res, jsonSpy);
+    try {
+      await invoke(handler, req, res, jsonSpy);
+    } finally {
+      if (previousDir === undefined) delete process.env.CLAUDE_MEM_SNAPSHOT_DIR;
+      else process.env.CLAUDE_MEM_SNAPSHOT_DIR = previousDir;
+    }
 
     expect(jsonSpy).toHaveBeenCalledTimes(1);
-    expect(jsonSpy).toHaveBeenCalledWith({ configured: false });
+    expect(jsonSpy).toHaveBeenCalledWith({ configured: false, snapshot: null });
     expect(statusSpy).not.toHaveBeenCalled(); // no error status set
   });
 

@@ -3163,13 +3163,17 @@ export class SessionStore {
     created_at: string;
     created_at_epoch: number;
   }): { imported: boolean; id: number } {
+    // A session carries one summary per prompt, so the session id alone is not
+    // an identity: keying on it dropped every summary after a session's first.
     const existing = this.db.prepare(
-      'SELECT id FROM session_summaries WHERE memory_session_id = ?'
-    ).get(summary.memory_session_id) as { id: number } | undefined;
+      'SELECT id FROM session_summaries WHERE memory_session_id = ? AND created_at_epoch = ?'
+    ).get(summary.memory_session_id, summary.created_at_epoch) as { id: number } | undefined;
 
     if (existing) {
       return { imported: false, id: existing.id };
     }
+
+    this.ensureImportParentSession(summary.memory_session_id, summary.project, summary.created_at, summary.created_at_epoch);
 
     const stmt = this.db.prepare(`
       INSERT INTO session_summaries (
@@ -3217,23 +3221,34 @@ export class SessionStore {
     created_at_epoch: number;
     agent_type?: string | null;
     agent_id?: string | null;
+    content_hash?: string | null;
+    generated_by_model?: string | null;
+    relevance_count?: number | null;
   }): { imported: boolean; id: number } {
+    // The hash is half of ux_observations_session_hash, so it is part of the
+    // duplicate check too: a match there would otherwise fail the INSERT.
+    const contentHash = obs.content_hash
+      ?? computeObservationContentHash(obs.memory_session_id, obs.title, obs.narrative);
     const existing = this.db.prepare(`
       SELECT id FROM observations
-      WHERE memory_session_id = ? AND title = ? AND created_at_epoch = ?
-    `).get(obs.memory_session_id, obs.title, obs.created_at_epoch) as { id: number } | undefined;
+      WHERE memory_session_id = ?
+        AND ((title IS ? AND created_at_epoch = ?) OR content_hash = ?)
+    `).get(obs.memory_session_id, obs.title, obs.created_at_epoch, contentHash) as { id: number } | undefined;
 
     if (existing) {
       return { imported: false, id: existing.id };
     }
+
+    this.ensureImportParentSession(obs.memory_session_id, obs.project, obs.created_at, obs.created_at_epoch);
 
     const stmt = this.db.prepare(`
       INSERT INTO observations (
         memory_session_id, project, text, type, title, subtitle,
         facts, narrative, concepts, files_read, files_modified,
         prompt_number, discovery_tokens, agent_type, agent_id,
-        created_at, created_at_epoch
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        created_at, created_at_epoch,
+        content_hash, generated_by_model, relevance_count
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const result = stmt.run(
@@ -3253,10 +3268,31 @@ export class SessionStore {
       obs.agent_type ?? null,
       obs.agent_id ?? null,
       obs.created_at,
-      obs.created_at_epoch
+      obs.created_at_epoch,
+      contentHash,
+      obs.generated_by_model ?? null,
+      obs.relevance_count ?? 0
     );
 
     return { imported: true, id: result.lastInsertRowid as number };
+  }
+
+  // foreign_keys is ON, and an export can carry children whose session row it
+  // does not (legacy orphans, #3378). Same completed stub that
+  // repairOrphanedSessionParents creates, one row at a time.
+  private ensureImportParentSession(
+    memorySessionId: string,
+    project: string,
+    createdAt: string,
+    createdAtEpoch: number
+  ): void {
+    this.db.prepare(`
+      INSERT INTO sdk_sessions
+        (content_session_id, memory_session_id, project, started_at, started_at_epoch, status)
+      SELECT ?, ?, ?, ?, ?, 'completed'
+      WHERE NOT EXISTS (SELECT 1 FROM sdk_sessions WHERE memory_session_id = ?)
+      ON CONFLICT DO NOTHING
+    `).run(memorySessionId, memorySessionId, project, createdAt, createdAtEpoch, memorySessionId);
   }
 
   rebuildObservationsFTSIndex(): void {
