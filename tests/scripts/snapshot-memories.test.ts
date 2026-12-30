@@ -5,6 +5,7 @@ import { join } from 'path';
 import { SessionStore } from '../../src/services/sqlite/SessionStore.js';
 import { DataRoutes } from '../../src/services/worker/http/routes/DataRoutes.js';
 import { exportSnapshot, snapshotBatches } from '../../scripts/snapshot-memories.js';
+import { snapshotDue } from '../../src/services/sync/GitSnapshot.js';
 
 function importHandler(store: SessionStore): (body: unknown) => Record<string, number> {
   const routes = new DataRoutes(
@@ -122,5 +123,16 @@ describe('snapshot-memories', () => {
       Bun.gc(true);
       rmSync(work, { recursive: true, force: true });
     }
+  });
+});
+
+describe('snapshotDue', () => {
+  it('waits a day after the last push or the last attempt, whichever is later', () => {
+    const DAY = 86_400_000;
+    const now = 10 * DAY;
+    expect(snapshotDue(now - DAY, 0, now)).toBe(true);
+    expect(snapshotDue(now - DAY + 1, 0, now)).toBe(false);
+    expect(snapshotDue(now - 5 * DAY, now - 1000, now)).toBe(false);
+    expect(snapshotDue(null, 0, now)).toBe(true);
   });
 });

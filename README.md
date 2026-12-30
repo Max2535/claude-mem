@@ -208,6 +208,7 @@ The installer handles dependencies, plugin setup, AI provider configuration, wor
 - **[Usage Guide](https://docs.claude-mem.ai/usage/getting-started)** - How Claude-Mem works automatically
 - **[Search Tools](https://docs.claude-mem.ai/usage/search-tools)** - Query your project history with natural language
 - **[Cloud Sync](https://docs.claude-mem.ai/cloud-sync)** - Back up your memories to cmem.ai — no daemon, the worker syncs on write
+- **[Git Snapshot](docs/public/usage/export-import.mdx#full-snapshot-to-a-git-repository)** - Back up the whole database to a private git repository (this fork). The worker pushes daily once `bun scripts/snapshot-memories.ts push` has run; `pull` restores on a new machine
 
 ### Best Practices
 

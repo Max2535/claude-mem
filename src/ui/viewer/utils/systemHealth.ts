@@ -46,6 +46,8 @@ export interface SyncStatus {
   lastError?: string | null;
   pending?: Record<string, number>;
   hub?: { reachable?: boolean | null; error?: string | null; checkedAt?: number | null };
+  /** Git snapshot backup, reported when the Pro hub is not configured. */
+  snapshot?: { lastPushAt?: number | null; lastError?: string | null; running?: boolean } | null;
 }
 
 /**
@@ -154,7 +156,20 @@ function syncRow(sync: Probe<SyncStatus>): ServiceRow {
     return { ...base, state: 'unknown', value: 'Unread', detail: UNREAD_DETAIL };
   }
   if (!sync.data.configured) {
-    return { ...base, state: 'off', value: 'Not set up', detail: 'This database lives on this machine only.' };
+    const snapshot = sync.data.snapshot;
+    if (!snapshot) {
+      return { ...base, state: 'off', value: 'Not set up', detail: 'This database lives on this machine only.' };
+    }
+    const last = snapshot.lastPushAt ? new Date(snapshot.lastPushAt).toLocaleString() : 'never';
+    if (snapshot.lastError) {
+      return { ...base, state: 'problem', value: 'Snapshot failing', detail: snapshot.lastError, remediation: `Last snapshot: ${last}.` };
+    }
+    return {
+      ...base,
+      state: 'ok',
+      value: snapshot.running ? 'Pushing snapshot' : 'Git snapshot',
+      detail: `Backed up daily to a git repository. Last snapshot: ${last}.`,
+    };
   }
   const pending = Object.values(sync.data.pending ?? {}).reduce((sum, n) => sum + (n || 0), 0);
   const error = sync.data.hub?.error ?? sync.data.lastError;

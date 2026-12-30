@@ -191,6 +191,27 @@ bun scripts/snapshot-memories.ts pull
 
 The snapshot is one JSONL file per table per month (`observations/2026-09.jsonl`), so a later `push` only changes the months that gained rows. `pull` sends the rows to `/api/import` in batches under the worker's 5 MB body limit and skips anything already present, so it is safe to rerun. Vector search catches up afterwards: imported observations are indexed into Chroma in the background.
 
+### Automatic daily snapshot
+
+Once the local clone exists (after the first `push` or `pull` on a machine), the worker takes over: it checks one minute after it starts and then every hour, and pushes when the newest snapshot is more than 24 hours old. No setting turns this on. Delete or move the clone to turn it off.
+
+The export and the upload run in a separate process (`worker-service.cjs snapshot-push`), so the worker keeps serving while they run. `git` is called with `GIT_TERMINAL_PROMPT=0`: if no credential helper can answer, the push fails instead of waiting on a prompt.
+
+The **Cloud sync** row on the viewer's system page reports this backup when cmem.ai Pro sync is not configured:
+
+| Row value | Meaning |
+|-----------|---------|
+| Not set up | No clone on this machine |
+| Git snapshot | Clone found; the detail line shows the last snapshot time |
+| Pushing snapshot | A push is running now |
+| Snapshot failing | The last push failed; the detail line is git's last error line. The worker retries after 24 hours or on its next restart |
+
+The same data is in `GET /api/sync/status` under `snapshot` (`lastPushAt`, `lastError`, `running`).
+
+<Warning>
+This is a one-way backup, not a multi-device sync. Each push rewrites the snapshot from the local database, so the last machine to push wins. On a second machine, run `pull` before its worker pushes, or rows that only exist in the snapshot are removed from it.
+</Warning>
+
 > **Privacy Note:** A snapshot contains every prompt and observation in plain text. Keep the repository private.
 
 ## JSON Export Format
