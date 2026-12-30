@@ -1342,7 +1342,7 @@ async function main() {
 
     case 'snapshot-push': {
       try {
-        pushSnapshot();
+        console.log(pushSnapshot());
         process.exit(0);
       } catch (error) {
         console.error(`Snapshot push failed: ${error instanceof Error ? error.message : String(error)}`);

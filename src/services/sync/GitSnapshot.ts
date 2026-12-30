@@ -14,6 +14,7 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { logger } from '../../utils/logger.js';
 import { DB_PATH } from '../../shared/paths.js';
+import { sanitizeEnv } from '../../supervisor/env-sanitizer.js';
 
 export const DEFAULT_SNAPSHOT_REPO = 'https://github.com/Max2535/claude-mem-snapshots.git';
 
@@ -124,20 +125,22 @@ export function syncSnapshotClone(dir: string, repo: string): void {
   }
 }
 
-/** Blocks for the whole export and upload: run it in its own process. */
-export function pushSnapshot(dir: string = snapshotDir(), repo: string = snapshotRepo()): void {
+/**
+ * Blocks for the whole export and upload: run it in its own process.
+ * Returns a one-line report for the caller to print.
+ */
+export function pushSnapshot(dir: string = snapshotDir(), repo: string = snapshotRepo()): string {
   syncSnapshotClone(dir, repo);
   const counts = exportSnapshot(DB_PATH, dir);
   const summary = SNAPSHOT_TABLES.map(({ key }) => `${counts[key]} ${key}`).join(', ');
-  console.log(`Exported ${summary}`);
 
   git(dir, 'add', '-A');
   if (execFileSync('git', ['status', '--porcelain'], { cwd: dir, windowsHide: true }).length === 0) {
-    console.log('Snapshot already up to date, nothing to push.');
-    return;
+    return `Exported ${summary}. Snapshot already up to date, nothing to push.`;
   }
   git(dir, 'commit', '--quiet', '-m', `snapshot ${new Date().toISOString().slice(0, 10)}: ${summary}`);
   git(dir, 'push');
+  return `Exported and pushed ${summary}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -189,7 +192,7 @@ export function startSnapshotSchedule(workerScript: string): void {
       windowsHide: true,
       timeout: PUSH_TIMEOUT_MS,
       // Fail instead of waiting on a credential prompt nobody can see.
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      env: { ...sanitizeEnv(process.env), GIT_TERMINAL_PROMPT: '0' },
     });
     child.stderr?.on('data', (chunk) => { stderr = (stderr + chunk).slice(-2000); });
     const finish = (error: string | null) => {

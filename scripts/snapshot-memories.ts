@@ -71,7 +71,7 @@ if (import.meta.main) {
 
   try {
     if (command === 'push') {
-      pushSnapshot(dir, repo);
+      console.log(pushSnapshot(dir, repo));
     } else if (command === 'pull') {
       await pull(dir, repo);
     } else {
